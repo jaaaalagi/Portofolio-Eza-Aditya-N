@@ -1,6 +1,15 @@
 import nodemailer from "nodemailer";
 import path from "path";
 
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 export async function POST(request) {
   try {
     const { name, email, message } = await request.json();
@@ -12,6 +21,18 @@ export async function POST(request) {
         { status: 400 }
       );
     }
+
+    if (!process.env.EMAIL_USER || !process.env.EMAIL_APP_PASSWORD) {
+      console.error("Missing EMAIL_USER or EMAIL_APP_PASSWORD environment variables");
+      return Response.json(
+        { error: "Konfigurasi email server belum lengkap." },
+        { status: 500 }
+      );
+    }
+
+    const safeName = escapeHtml(name.trim());
+    const safeEmail = escapeHtml(email.trim());
+    const safeMessage = escapeHtml(message.trim()).replace(/\n/g, "<br>");
 
     // Konfigurasi transporter Gmail SMTP
     const transporter = nodemailer.createTransport({
@@ -78,15 +99,15 @@ export async function POST(request) {
             <!-- Content -->
             <div style="max-width: 480px; padding-right: 70px;">
               <p style="margin: 0 0 4px 0; font-size: 14px; color: #5a4a3a; font-weight: bold; font-family: Georgia, serif;">Nama :</p>
-              <p style="margin: 0 0 6px 0; font-size: 16px; color: #2c2016; font-family: Georgia, serif;">${name}</p>
+              <p style="margin: 0 0 6px 0; font-size: 16px; color: #2c2016; font-family: Georgia, serif;">${safeName}</p>
               <hr style="border: none; border-bottom: 1px solid #c0a882; margin: 0 0 18px 0;">
 
               <p style="margin: 0 0 4px 0; font-size: 14px; color: #5a4a3a; font-weight: bold; font-family: Georgia, serif;">Email :</p>
-              <p style="margin: 0 0 6px 0; font-size: 16px; color: #2c2016; font-family: Georgia, serif;"><a href="mailto:${email}" style="color: #2c5aa0; text-decoration: none;">${email}</a></p>
+              <p style="margin: 0 0 6px 0; font-size: 16px; color: #2c2016; font-family: Georgia, serif;"><a href="mailto:${safeEmail}" style="color: #2c5aa0; text-decoration: none;">${safeEmail}</a></p>
               <hr style="border: none; border-bottom: 1px solid #c0a882; margin: 0 0 18px 0;">
 
               <p style="margin: 0 0 4px 0; font-size: 14px; color: #5a4a3a; font-weight: bold; font-family: Georgia, serif;">Pesan :</p>
-              <p style="margin: 0 0 6px 0; font-size: 16px; color: #2c2016; font-family: Georgia, serif; line-height: 1.6;">${message.replace(/\n/g, "<br>")}</p>
+              <p style="margin: 0 0 6px 0; font-size: 16px; color: #2c2016; font-family: Georgia, serif; line-height: 1.6;">${safeMessage}</p>
               <hr style="border: none; border-bottom: 1px solid #c0a882; margin: 0 0 10px 0;">
             </div>
           </div>

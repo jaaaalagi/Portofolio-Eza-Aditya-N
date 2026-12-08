@@ -3,19 +3,29 @@
 import React, { useEffect, useState, useRef } from 'react';
 import MetallicPaint from '@/components/ui/MetallicPaint';
 
+let cachedLogoSrc = null;
+
 const JaLogo = ({ className = "" }) => {
-    const [logoSrc, setLogoSrc] = useState(null);
-    const [isMobile, setIsMobile] = useState(false);
+    const [logoSrc, setLogoSrc] = useState(() => cachedLogoSrc);
+    const [isMobile, setIsMobile] = useState(null);
     const fontRef = useRef(null);
 
     useEffect(() => {
-        setIsMobile(window.innerWidth < 768);
+        const mq = window.matchMedia('(max-width: 767px)');
+        const update = () => setIsMobile(mq.matches);
+        update();
+        mq.addEventListener('change', update);
+        return () => mq.removeEventListener('change', update);
     }, []);
 
     useEffect(() => {
-        // Don't generate WebGL canvas on mobile — too heavy
-        if (isMobile) return;
+        // Don't generate WebGL canvas on mobile or before viewport check
+        if (isMobile !== false || cachedLogoSrc) {
+            if (cachedLogoSrc && !logoSrc) setLogoSrc(cachedLogoSrc);
+            return;
+        }
 
+        let cancelled = false;
         const generateLogo = async () => {
             let loadedFontFamily = 'serif';
 
@@ -34,28 +44,36 @@ const JaLogo = ({ className = "" }) => {
                 }
             }
 
+            if (cancelled) return;
+
             const canvas = document.createElement('canvas');
-            canvas.width = 300;
-            canvas.height = 300;
+            canvas.width = 220;
+            canvas.height = 220;
             const ctx = canvas.getContext('2d');
             ctx.clearRect(0, 0, canvas.width, canvas.height);
             ctx.fillStyle = "#000000";
-            ctx.font = `180px "${loadedFontFamily}"`;
+            ctx.font = `132px "${loadedFontFamily}"`;
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
-            ctx.fillText("Ja", canvas.width / 2, canvas.height / 2 - 15);
+            ctx.fillText("Ja", canvas.width / 2, canvas.height / 2 - 11);
 
-            setLogoSrc(canvas.toDataURL());
+            const dataUrl = canvas.toDataURL();
+            cachedLogoSrc = dataUrl;
+            if (!cancelled) setLogoSrc(dataUrl);
         };
 
         generateLogo();
-    }, [isMobile]);
+        return () => {
+            cancelled = true;
+        };
+    }, [isMobile, logoSrc]);
 
-    // Mobile: render lightweight CSS gradient text instead of WebGL2 shader
-    if (isMobile) {
+    // Mobile or pre-hydration: render lightweight CSS gradient text (prevents CLS and avoids WebGL2 on mobile)
+    if (isMobile !== false || !logoSrc) {
         return (
             <div className={`relative overflow-hidden bg-black rounded-lg border border-white/20 shadow-[0_0_8px_rgba(255,255,255,0.3)] flex items-center justify-center ${className}`}>
                 <span
+                    ref={fontRef}
                     style={{
                         fontFamily: 'var(--font-jacquard-12)',
                         fontSize: '1.6rem',
@@ -71,10 +89,6 @@ const JaLogo = ({ className = "" }) => {
                 </span>
             </div>
         );
-    }
-
-    if (!logoSrc) {
-        return <span ref={fontRef} style={{ fontFamily: 'var(--font-jacquard-12)', position: 'absolute', opacity: 0, pointerEvents: 'none' }}>Ja</span>;
     }
 
     return (
@@ -93,6 +107,9 @@ const JaLogo = ({ className = "" }) => {
                 darkColor="#333333"
                 tintColor="#ffffff"
                 fresnel={2}
+                canvasSize={192}
+                maxProcessSize={220}
+                minProcessSize={180}
             />
         </div>
     );

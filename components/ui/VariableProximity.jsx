@@ -1,48 +1,5 @@
 "use client";
-import { forwardRef, useMemo, useRef, useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
-
-function useAnimationFrame(callback) {
-    useEffect(() => {
-        let frameId;
-        const loop = () => {
-            callback();
-            frameId = requestAnimationFrame(loop);
-        };
-        frameId = requestAnimationFrame(loop);
-        return () => cancelAnimationFrame(frameId);
-    }, [callback]);
-}
-
-function useMousePositionRef(containerRef) {
-    const positionRef = useRef({ x: 0, y: 0 });
-
-    useEffect(() => {
-        const updatePosition = (x, y) => {
-            if (containerRef?.current) {
-                const rect = containerRef.current.getBoundingClientRect();
-                positionRef.current = { x: x - rect.left, y: y - rect.top };
-            } else {
-                positionRef.current = { x, y };
-            }
-        };
-
-        const handleMouseMove = ev => updatePosition(ev.clientX, ev.clientY);
-        const handleTouchMove = ev => {
-            const touch = ev.touches[0];
-            updatePosition(touch.clientX, touch.clientY);
-        };
-
-        window.addEventListener('mousemove', handleMouseMove);
-        window.addEventListener('touchmove', handleTouchMove);
-        return () => {
-            window.removeEventListener('mousemove', handleMouseMove);
-            window.removeEventListener('touchmove', handleTouchMove);
-        };
-    }, [containerRef]);
-
-    return positionRef;
-}
+import { forwardRef, useMemo, useRef, useEffect, useState, useCallback } from 'react';
 
 const VariableProximity = forwardRef((props, ref) => {
     const {
@@ -59,13 +16,18 @@ const VariableProximity = forwardRef((props, ref) => {
     } = props;
 
     const letterRefs = useRef([]);
-    const interpolatedSettingsRef = useRef([]);
-    const mousePositionRef = useMousePositionRef(containerRef);
-    const lastPositionRef = useRef({ x: null, y: null });
-    const [isMobile, setIsMobile] = useState(false);
+    const letterCentersRef = useRef([]);
+    const lastAppliedRef = useRef([]);
+    const rafIdRef = useRef(0);
+    const pointerClientRef = useRef({ x: null, y: null });
+    const [isMobile, setIsMobile] = useState(null);
 
     useEffect(() => {
-        setIsMobile(window.innerWidth < 768);
+        const mq = window.matchMedia('(max-width: 767px)');
+        const update = () => setIsMobile(mq.matches);
+        update();
+        mq.addEventListener('change', update);
+        return () => mq.removeEventListener('change', update);
     }, []);
 
     const parsedSettings = useMemo(() => {
@@ -90,9 +52,7 @@ const VariableProximity = forwardRef((props, ref) => {
         }));
     }, [fromFontVariationSettings, toFontVariationSettings]);
 
-    const calculateDistance = (x1, y1, x2, y2) => Math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2);
-
-    const calculateFalloff = distance => {
+    const calculateFalloff = useCallback(distance => {
         const norm = Math.min(Math.max(1 - distance / radius, 0), 1);
         switch (falloff) {
             case 'exponential':
@@ -103,49 +63,95 @@ const VariableProximity = forwardRef((props, ref) => {
             default:
                 return norm;
         }
-    };
+    }, [falloff, radius]);
 
-    useAnimationFrame(() => {
-        if (isMobile) return; // Skip expensive DOM measurements on mobile
+    const measureLetters = useCallback(() => {
         if (!containerRef?.current) return;
         const containerRect = containerRef.current.getBoundingClientRect();
-        const { x, y } = mousePositionRef.current;
-        if (lastPositionRef.current.x === x && lastPositionRef.current.y === y) {
-            return;
-        }
-        lastPositionRef.current = { x, y };
-
-        letterRefs.current.forEach((letterRef, index) => {
-            if (!letterRef) return;
-
+        letterCentersRef.current = letterRefs.current.map(letterRef => {
+            if (!letterRef) return null;
             const rect = letterRef.getBoundingClientRect();
-            const letterCenterX = rect.left + rect.width / 2 - containerRect.left;
-            const letterCenterY = rect.top + rect.height / 2 - containerRect.top;
+            return {
+                x: rect.left + rect.width / 2 - containerRect.left,
+                y: rect.top + rect.height / 2 - containerRect.top
+            };
+        });
+    }, [containerRef]);
 
-            const distance = calculateDistance(
-                mousePositionRef.current.x,
-                mousePositionRef.current.y,
-                letterCenterX,
-                letterCenterY
-            );
+    useEffect(() => {
+        if (isMobile !== false) return;
 
-            if (distance >= radius) {
-                letterRef.style.fontVariationSettings = fromFontVariationSettings;
-                return;
+        measureLetters();
+        if (document.fonts?.ready) {
+            document.fonts.ready.then(measureLetters);
+        }
+
+        const handleResize = () => measureLetters();
+        window.addEventListener('resize', handleResize, { passive: true });
+
+        let resizeObserver;
+        if (containerRef?.current && typeof ResizeObserver !== 'undefined') {
+            resizeObserver = new ResizeObserver(measureLetters);
+            resizeObserver.observe(containerRef.current);
+        }
+
+        const updateLetters = () => {
+            rafIdRef.current = 0;
+            if (!containerRef?.current || pointerClientRef.current.x === null) return;
+
+            const containerRect = containerRef.current.getBoundingClientRect();
+            const mouseX = pointerClientRef.current.x - containerRect.left;
+            const mouseY = pointerClientRef.current.y - containerRect.top;
+
+            if (letterCentersRef.current.length !== letterRefs.current.length) {
+                measureLetters();
             }
 
-            const falloffValue = calculateFalloff(distance);
-            const newSettings = parsedSettings
-                .map(({ axis, fromValue, toValue }) => {
-                    const interpolatedValue = fromValue + (toValue - fromValue) * falloffValue;
-                    return `'${axis}' ${interpolatedValue}`;
-                })
-                .join(', ');
+            letterRefs.current.forEach((letterRef, index) => {
+                const center = letterCentersRef.current[index];
+                if (!letterRef || !center) return;
 
-            interpolatedSettingsRef.current[index] = newSettings;
-            letterRef.style.fontVariationSettings = newSettings;
-        });
-    });
+                const dx = center.x - mouseX;
+                const dy = center.y - mouseY;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+
+                let nextSettings = fromFontVariationSettings;
+                if (distance < radius) {
+                    const falloffValue = calculateFalloff(distance);
+                    nextSettings = parsedSettings
+                        .map(({ axis, fromValue, toValue }) => {
+                            const interpolatedValue = fromValue + (toValue - fromValue) * falloffValue;
+                            return `'${axis}' ${interpolatedValue}`;
+                        })
+                        .join(', ');
+                }
+
+                if (lastAppliedRef.current[index] !== nextSettings) {
+                    lastAppliedRef.current[index] = nextSettings;
+                    letterRef.style.fontVariationSettings = nextSettings;
+                }
+            });
+        };
+
+        const handleMouseMove = ev => {
+            pointerClientRef.current = { x: ev.clientX, y: ev.clientY };
+            if (!rafIdRef.current) {
+                rafIdRef.current = requestAnimationFrame(updateLetters);
+            }
+        };
+
+        window.addEventListener('mousemove', handleMouseMove, { passive: true });
+
+        return () => {
+            window.removeEventListener('mousemove', handleMouseMove);
+            window.removeEventListener('resize', handleResize);
+            resizeObserver?.disconnect();
+            if (rafIdRef.current) {
+                cancelAnimationFrame(rafIdRef.current);
+                rafIdRef.current = 0;
+            }
+        };
+    }, [isMobile, containerRef, fromFontVariationSettings, parsedSettings, radius, calculateFalloff, measureLetters]);
 
     const words = label.split(' ');
     let letterIndex = 0;
@@ -163,42 +169,25 @@ const VariableProximity = forwardRef((props, ref) => {
                     {word.split('').map(letter => {
                         const currentLetterIndex = letterIndex++;
                         return (
-                            <motion.span
+                            <span
                                 key={currentLetterIndex}
                                 ref={el => {
                                     letterRefs.current[currentLetterIndex] = el;
                                 }}
                                 style={{
                                     display: 'inline-block',
-                                    fontVariationSettings: interpolatedSettingsRef.current[currentLetterIndex]
+                                    fontVariationSettings: fromFontVariationSettings
                                 }}
                                 aria-hidden="true"
                             >
                                 {letter}
-                            </motion.span>
+                            </span>
                         );
                     })}
                     {wordIndex < words.length - 1 && <span style={{ display: 'inline-block' }}>&nbsp;</span>}
                 </span>
             ))}
             <span className="sr-only">{label}</span>
-            <style jsx global>{`
-        @import url('https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,100..1000&display=swap');
-        .variable-proximity {
-          font-family: 'Roboto Flex', sans-serif;
-        }
-        .sr-only {
-          position: absolute;
-          width: 1px;
-          height: 1px;
-          padding: 0;
-          margin: -1px;
-          overflow: hidden;
-          clip: rect(0, 0, 0, 0);
-          white-space: nowrap;
-          border: 0;
-        }
-      `}</style>
         </span>
     );
 });

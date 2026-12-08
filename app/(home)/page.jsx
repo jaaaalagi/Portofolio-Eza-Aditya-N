@@ -26,15 +26,15 @@ const Home = () => {
             transition={{ duration: 0.5 }}
             className="flex justify-center"
           >
-            <Link href="/contact">
-              <motion.button
+            <Link href="/contact" className="inline-block">
+              <motion.span
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
-                className="group inline-flex items-center gap-2 px-6 py-3 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 hover:border-white/30 text-white text-sm font-medium transition-all duration-300 backdrop-blur-sm"
+                className="group inline-flex items-center gap-2 px-6 py-3 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 hover:border-white/30 text-white text-sm font-medium transition-all duration-300 backdrop-blur-sm cursor-pointer"
               >
                 <span>Contact Me </span>
                 <HiArrowRight className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-1" />
-              </motion.button>
+              </motion.span>
             </Link>
           </motion.div>
         </div>

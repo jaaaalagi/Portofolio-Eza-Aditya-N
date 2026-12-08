@@ -142,9 +142,11 @@ void main(){
   oC=vec4(col*vs,vs);
 }`;
 
-function processImage(img) {
-    const MAX_SIZE = 1000;
-    const MIN_SIZE = 500;
+const processedImageCache = new Map();
+
+function processImage(img, maxSize = 1000, minSize = 500) {
+    const MAX_SIZE = maxSize;
+    const MIN_SIZE = minSize;
     let width = img.naturalWidth || img.width;
     let height = img.naturalHeight || img.height;
 
@@ -273,16 +275,22 @@ export default function MetallicPaint({
     mouseAnimation = false,
     distortion = 1,
     contour = 0.2,
-    tintColor = '#feb3ff'
+    tintColor = '#feb3ff',
+    canvasSize = null,
+    maxProcessSize = 1000,
+    minProcessSize = 500
 }) {
     const canvasRef = useRef(null);
     const glRef = useRef(null);
     const programRef = useRef(null);
+    const bufferRef = useRef(null);
+    const shadersRef = useRef([]);
     const uniformsRef = useRef({});
     const textureRef = useRef(null);
     const animTimeRef = useRef(0);
     const lastTimeRef = useRef(0);
     const rafRef = useRef(null);
+    const isVisibleRef = useRef(true);
     const imgDataRef = useRef(null);
     const speedRef = useRef(speed);
     const mouseRef = useRef({ x: 0.5, y: 0.5, targetX: 0.5, targetY: 0.5 });
@@ -348,6 +356,8 @@ export default function MetallicPaint({
 
         glRef.current = gl;
         programRef.current = prog;
+        bufferRef.current = buf;
+        shadersRef.current = [vs, fs];
         uniformsRef.current = uniforms;
 
         return true;
@@ -383,7 +393,7 @@ export default function MetallicPaint({
 
         const canvas = canvasRef.current;
         const gl = glRef.current;
-        const side = 1000 * devicePixelRatio;
+        const side = canvasSize || Math.min(1000 * window.devicePixelRatio, 1024);
         canvas.width = side;
         canvas.height = side;
         gl.viewport(0, 0, side, side);
@@ -391,26 +401,52 @@ export default function MetallicPaint({
         setReady(true);
 
         return () => {
-            if (rafRef.current) cancelAnimationFrame(rafRef.current);
-            if (textureRef.current && glRef.current) {
-                glRef.current.deleteTexture(textureRef.current);
+            if (rafRef.current) {
+                cancelAnimationFrame(rafRef.current);
+                rafRef.current = null;
             }
+            const activeGl = glRef.current;
+            if (activeGl) {
+                if (textureRef.current) activeGl.deleteTexture(textureRef.current);
+                if (bufferRef.current) activeGl.deleteBuffer(bufferRef.current);
+                shadersRef.current.forEach(s => activeGl.deleteShader(s));
+                if (programRef.current) activeGl.deleteProgram(programRef.current);
+            }
+            textureRef.current = null;
+            bufferRef.current = null;
+            shadersRef.current = [];
+            programRef.current = null;
+            glRef.current = null;
         };
-    }, [initGL]);
+    }, [initGL, canvasSize]);
 
     useEffect(() => {
         if (!ready || !imageSrc) return;
 
+        const cacheKey = `${imageSrc}|${maxProcessSize}|${minProcessSize}`;
+        const cached = processedImageCache.get(cacheKey);
+        if (cached) {
+            uploadTexture(cached);
+            setTextureReady(true);
+            return;
+        }
+
         setTextureReady(false);
+        let cancelled = false;
         const img = new Image();
         img.crossOrigin = 'anonymous';
         img.onload = () => {
-            const imgData = processImage(img);
+            if (cancelled) return;
+            const imgData = processImage(img, maxProcessSize, minProcessSize);
+            processedImageCache.set(cacheKey, imgData);
             uploadTexture(imgData);
             setTextureReady(true);
         };
         img.src = imageSrc;
-    }, [ready, imageSrc, uploadTexture]);
+        return () => {
+            cancelled = true;
+        };
+    }, [ready, imageSrc, maxProcessSize, minProcessSize, uploadTexture]);
 
     useEffect(() => {
         const gl = glRef.current;
@@ -468,37 +504,89 @@ export default function MetallicPaint({
         const u = uniformsRef.current;
         const canvas = canvasRef.current;
         const mouse = mouseRef.current;
-
-        const handleMouseMove = e => {
-            const rect = canvas.getBoundingClientRect();
-            mouse.targetX = (e.clientX - rect.left) / rect.width;
-            mouse.targetY = (e.clientY - rect.top) / rect.height;
-        };
-
-        canvas.addEventListener('mousemove', handleMouseMove);
+        if (!gl || !canvas) return;
 
         const render = time => {
+            if (!isVisibleRef.current || document.hidden) {
+                rafRef.current = null;
+                return;
+            }
+
             const delta = time - lastTimeRef.current;
             lastTimeRef.current = time;
 
+            let keepAnimating = true;
             if (mouseAnimRef.current) {
-                mouse.x += (mouse.targetX - mouse.x) * 0.08;
-                mouse.y += (mouse.targetY - mouse.y) * 0.08;
+                const dx = mouse.targetX - mouse.x;
+                const dy = mouse.targetY - mouse.y;
+                mouse.x += dx * 0.08;
+                mouse.y += dy * 0.08;
                 animTimeRef.current = mouse.x * 3000 + mouse.y * 1500;
+                keepAnimating = Math.abs(dx) > 0.0005 || Math.abs(dy) > 0.0005;
             } else {
                 animTimeRef.current += delta * speedRef.current;
             }
 
             gl.uniform1f(u.u_time, animTimeRef.current);
             gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-            rafRef.current = requestAnimationFrame(render);
+
+            if (keepAnimating) {
+                rafRef.current = requestAnimationFrame(render);
+            } else {
+                rafRef.current = null;
+            }
         };
 
-        lastTimeRef.current = performance.now();
-        rafRef.current = requestAnimationFrame(render);
+        const startLoop = () => {
+            if (!rafRef.current && isVisibleRef.current && !document.hidden) {
+                lastTimeRef.current = performance.now();
+                rafRef.current = requestAnimationFrame(render);
+            }
+        };
+
+        const handleMouseMove = e => {
+            const rect = canvas.getBoundingClientRect();
+            mouse.targetX = (e.clientX - rect.left) / rect.width;
+            mouse.targetY = (e.clientY - rect.top) / rect.height;
+            startLoop();
+        };
+
+        canvas.addEventListener('mousemove', handleMouseMove, { passive: true });
+
+        const observer = new IntersectionObserver(
+            ([entry]) => {
+                isVisibleRef.current = entry.isIntersecting;
+                if (entry.isIntersecting) {
+                    startLoop();
+                } else if (rafRef.current) {
+                    cancelAnimationFrame(rafRef.current);
+                    rafRef.current = null;
+                }
+            },
+            { threshold: 0 }
+        );
+        observer.observe(canvas);
+
+        const handleVisibility = () => {
+            if (!document.hidden) {
+                startLoop();
+            } else if (rafRef.current) {
+                cancelAnimationFrame(rafRef.current);
+                rafRef.current = null;
+            }
+        };
+        document.addEventListener('visibilitychange', handleVisibility);
+
+        // Draw initial frame
+        startLoop();
 
         return () => {
-            if (rafRef.current) cancelAnimationFrame(rafRef.current);
+            observer.disconnect();
+            document.removeEventListener('visibilitychange', handleVisibility);
+            if (rafRef.current) {
+                cancelAnimationFrame(rafRef.current);
+                rafRef.current = null;
+            }
             canvas.removeEventListener('mousemove', handleMouseMove);
         };
     }, [ready, textureReady]);

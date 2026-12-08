@@ -29,6 +29,24 @@ const blobVariants = {
     },
 };
 
+const BG_CLASS_MAP = {
+    'primary/5': 'bg-primary/5',
+    'primary/10': 'bg-primary/10',
+    'primary/20': 'bg-primary/20',
+    'secondary/5': 'bg-secondary/5',
+    'secondary/10': 'bg-secondary/10',
+    'secondary/20': 'bg-secondary/20',
+};
+
+const BLUR_CLASS_MAP = {
+    sm: 'blur-sm',
+    md: 'blur-md',
+    lg: 'blur-lg',
+    xl: 'blur-xl',
+    '2xl': 'blur-2xl',
+    '3xl': 'blur-3xl',
+};
+
 const BackgroundEffects = ({
     className,
     variant = 'default',
@@ -58,6 +76,10 @@ const BackgroundEffects = ({
         },
     };
 
+    const firstBgClass = BG_CLASS_MAP[`${colors.first}/${intensity}`] || 'bg-secondary/10';
+    const secondBgClass = BG_CLASS_MAP[`${colors.second}/${intensity}`] || 'bg-secondary/10';
+    const blurClass = BLUR_CLASS_MAP[blurAmount] || 'blur-3xl';
+
     return (
         <motion.div
             variants={variants}
@@ -72,8 +94,8 @@ const BackgroundEffects = ({
                 variants={blobVariants}
                 className={cn(
                     'absolute w-96 h-96 rounded-full',
-                    `bg-${colors.first}/${intensity}`,
-                    `blur-${blurAmount}`,
+                    firstBgClass,
+                    blurClass,
                     positions[variant].first
                 )}
                 key={`blob-1-${colors.first}-${variant}`}
@@ -82,8 +104,8 @@ const BackgroundEffects = ({
                 variants={blobVariants}
                 className={cn(
                     'absolute w-96 h-96 rounded-full',
-                    `bg-${colors.second}/${intensity}`,
-                    `blur-${blurAmount}`,
+                    secondBgClass,
+                    blurClass,
                     positions[variant].second
                 )}
                 key={`blob-2-${colors.second}-${variant}`}

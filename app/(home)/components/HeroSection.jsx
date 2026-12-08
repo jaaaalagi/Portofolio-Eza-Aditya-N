@@ -52,7 +52,7 @@ const HeroSection = () => {
   const containerRef = useRef(null);
   return (
     <section className="min-h-[calc(100vh-140px)] flex items-center justify-center relative overflow-hidden">
-      <div className="absolute inset-0 z-0">
+      <div className="absolute inset-0 z-0 pointer-events-none">
         <PixelSnow
           color="#ffffff"
           flakeSize={0.008} // Smaller flakes for "thin snow" look
@@ -65,7 +65,7 @@ const HeroSection = () => {
       </div>
       <BackgroundPresets.Minimal />
 
-      <div className="container mx-auto px-6">
+      <div className="container mx-auto px-6 relative z-10">
         <motion.div
           ref={containerRef}
           variants={containerAnimation}
@@ -129,16 +129,17 @@ const HeroSection = () => {
             variants={itemAnimation}
             className="flex flex-wrap gap-4 justify-center pt-6"
           >
-            <Link href={"/projects"}>
-              <Button
-                variant="expandIcon"
-                Icon={HiArrowRight}
-                iconPlacement="right"
-                className="rounded-full px-6 py-6 text-base transition-all duration-300 hover:scale-105 font-semibold"
-              >
+            <Button
+              asChild
+              variant="expandIcon"
+              Icon={HiArrowRight}
+              iconPlacement="right"
+              className="rounded-full px-6 py-6 text-base transition-all duration-300 hover:scale-105 font-semibold"
+            >
+              <Link href="/projects">
                 View Projects
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           </motion.div>
 
 

@@ -116,7 +116,7 @@ const SkillsSection = () => {
                     variants={containerAnimation}
                     initial="hidden"
                     whileInView="show"
-                    viewport={{ once: true }}
+                    viewport={{ once: true, amount: 0.05 }}
                     className="space-y-16"
                 >
                     <div className="max-w-2xl mx-auto text-center space-y-6">

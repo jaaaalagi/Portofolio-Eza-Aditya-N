@@ -11,24 +11,25 @@ import JaLogo from '@/components/ui/JaLogo';
 
 const NAV_ITEMS = config.NAV_ITEMS;
 
-const NavLink = ({ href, label, isMobile = false }) => {
+const NavLink = ({ href, label, isMobile = false, onClick }) => {
     const pathname = usePathname();
     const isActive = pathname === href;
 
     return (
         <Link
             href={href}
-            className="relative"
+            onClick={onClick}
+            className={`relative ${isMobile ? 'block' : 'inline-block'}`}
         >
             <motion.span
-                className={`relative ${isMobile ? 'px-4 py-3 text-base' : 'px-4 py-2'} text-gray-300 hover:text-white transition-colors ${isActive ? 'text-white' : ''}`}
+                className={`relative ${isMobile ? 'block px-4 py-3 text-base' : 'inline-block px-4 py-2'} text-gray-300 hover:text-white transition-colors ${isActive ? 'text-white' : ''}`}
                 whileHover={{ scale: isMobile ? 1 : 1.05 }}
                 whileTap={{ scale: 0.95 }}
             >
                 {label}
                 {isActive && (
                     <motion.div
-                        className="absolute inset-0 bg-secondary/30  rounded-lg backdrop-blur-sm"
+                        className="absolute inset-0 bg-secondary/30 rounded-lg backdrop-blur-sm pointer-events-none"
                         layoutId="activeNavBackground"
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
@@ -89,9 +90,8 @@ const Navigation = ({ isMobile = false, onLinkClick }) => (
                 initial={isMobile ? { opacity: 0, x: -20 } : { opacity: 0, y: -20 }}
                 animate={{ opacity: 1, x: 0, y: 0 }}
                 transition={{ delay: isMobile ? index * 0.1 : 0.1 * index }}
-                onClick={onLinkClick}
             >
-                <NavLink {...item} isMobile={isMobile} />
+                <NavLink {...item} isMobile={isMobile} onClick={onLinkClick} />
             </motion.div>
         ))}
     </motion.nav>
@@ -103,14 +103,18 @@ const ContactButton = ({ isMobile = false, onLinkClick }) => (
         initial={{ opacity: 0, x: isMobile ? 0 : 20 }}
         animate={{ opacity: 1, x: 0 }}
         transition={{ delay: isMobile ? 0.5 : 0.4, duration: 0.5 }}
-        onClick={onLinkClick}
     >
-        <Link href={"https://drive.google.com/file/d/1gOExSh4BYd55AUJCGi7TcalOtCY42mZT/view?usp=drive_link"} target='_blank' className={isMobile ? 'w-full' : ''}>
-            <Button className={`${isMobile ? 'w-full' : ''} rounded-2xl font-semibold bg-white text-gray-900 hover:bg-gray-200 text-sm sm:text-base px-4 sm:px-6 py-2 sm:py-3`}>
+        <Button asChild className={`${isMobile ? 'w-full' : ''} rounded-2xl font-semibold bg-white text-gray-900 hover:bg-gray-200 text-sm sm:text-base px-4 sm:px-6 py-2 sm:py-3`}>
+            <a
+                href="https://drive.google.com/file/d/1gOExSh4BYd55AUJCGi7TcalOtCY42mZT/view?usp=drive_link"
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={onLinkClick}
+            >
                 <span className="hidden sm:inline">View CV </span>
                 <span className="sm:hidden">View CV</span>
-            </Button>
-        </Link>
+            </a>
+        </Button>
     </motion.div>
 );
 
@@ -128,7 +132,7 @@ const Header = () => {
     return (
         <>
             <motion.header
-                className="py-4 sm:py-6 md:py-9 z-50 text-white"
+                className="relative py-4 sm:py-6 md:py-9 z-50 text-white"
                 initial={{ opacity: 0, y: -20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.5 }}
@@ -165,7 +169,7 @@ const Header = () => {
                             animate={{ opacity: 1 }}
                             exit={{ opacity: 0 }}
                             transition={{ duration: 0.2 }}
-                            className="fixed inset-0 bg-black/80 backdrop-blur-sm z-40 md:hidden"
+                            className="fixed inset-0 bg-black/80 backdrop-blur-sm z-[55] md:hidden"
                             onClick={closeMobileMenu}
                         />
 
@@ -175,7 +179,7 @@ const Header = () => {
                             animate={{ x: 0 }}
                             exit={{ x: '100%' }}
                             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-                            className="fixed top-0 right-0 h-full w-64 bg-black/95 backdrop-blur-md border-l border-white/10 z-50 md:hidden overflow-y-auto"
+                            className="fixed top-0 right-0 h-full w-64 bg-black/95 backdrop-blur-md border-l border-white/10 z-[60] md:hidden overflow-y-auto"
                         >
                             <div className="flex flex-col h-full p-6">
                                 {/* Mobile Logo */}

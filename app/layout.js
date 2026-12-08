@@ -22,13 +22,13 @@ const jacquard12 = localFont({
 });
 
 export const metadata = {
-  title: "Eza Aditya Nugroho\ Portfolio",
+  title: "Eza Aditya Nugroho Portfolio",
   icons: {
     icon: "/logo.png"
   },
   description: "Experienced fullstack developer specializing in modern web technologies. View my projects, skills, and experience.",
   keywords: "fullstack developer,backend developer, frontend developer, web development, JavaScript,JS, C#, CSharp, React, Node.js, portfolio",
-  author: "Eza Aditya Nugroho",
+  authors: [{ name: "Eza Aditya Nugroho" }],
   robots: "index, follow",
 };
 

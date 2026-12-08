@@ -1,3 +1,5 @@
+"use client";
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link'; // Not needed here but keeping imports clean
 import Image from 'next/image';
 

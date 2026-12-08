@@ -187,7 +187,7 @@ export default function PixelSnow({
   className = '',
   style = {}
 }) {
-  const [isMobile, setIsMobile] = useState(false);
+  const [isMobile, setIsMobile] = useState(null);
   const containerRef = useRef(null);
   const animationRef = useRef(0);
   const isVisibleRef = useRef(true);
@@ -196,7 +196,11 @@ export default function PixelSnow({
   const resizeTimeoutRef = useRef(null);
 
   useEffect(() => {
-    setIsMobile(window.innerWidth < 768);
+    const mq = window.matchMedia('(max-width: 767px)');
+    const update = () => setIsMobile(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
   }, []);
 
 
@@ -229,26 +233,10 @@ export default function PixelSnow({
     }, 100);
   }, []);
 
-  // Visibility observer
+  // Main Three.js setup - skips completely on mobile
   useEffect(() => {
     const container = containerRef.current;
-    if (!container) return;
-
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        isVisibleRef.current = entry.isIntersecting;
-      },
-      { threshold: 0 }
-    );
-
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, []);
-
-  // Main Three.js setup - only runs once
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container || isMobile) return; // Skip WebGL on mobile
+    if (!container || isMobile !== false) return;
 
     const scene = new Scene();
     const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -261,7 +249,8 @@ export default function PixelSnow({
       depth: false
     });
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // PixelSnow is intentionally pixelated via uPixelResolution; DPR 1 avoids 4x redundant GPU fillrate
+    renderer.setPixelRatio(1);
     renderer.setSize(container.offsetWidth, container.offsetHeight);
     renderer.setClearColor(0x000000, 0);
     container.appendChild(renderer.domElement);
@@ -291,24 +280,61 @@ export default function PixelSnow({
     materialRef.current = material;
 
     const geometry = new PlaneGeometry(2, 2);
-    scene.add(new Mesh(geometry, material));
+    const mesh = new Mesh(geometry, material);
+    scene.add(mesh);
 
     window.addEventListener('resize', handleResize);
 
     const startTime = performance.now();
     const animate = () => {
+      if (!isVisibleRef.current || document.hidden) {
+        animationRef.current = 0;
+        return;
+      }
+      material.uniforms.uTime.value = (performance.now() - startTime) * 0.001;
+      renderer.render(scene, camera);
       animationRef.current = requestAnimationFrame(animate);
+    };
 
-      // Only render if visible
-      if (isVisibleRef.current) {
-        material.uniforms.uTime.value = (performance.now() - startTime) * 0.001;
-        renderer.render(scene, camera);
+    const startLoop = () => {
+      if (!animationRef.current && isVisibleRef.current && !document.hidden) {
+        animationRef.current = requestAnimationFrame(animate);
       }
     };
-    animate();
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        isVisibleRef.current = entry.isIntersecting;
+        if (entry.isIntersecting) {
+          startLoop();
+        } else if (animationRef.current) {
+          cancelAnimationFrame(animationRef.current);
+          animationRef.current = 0;
+        }
+      },
+      { threshold: 0 }
+    );
+    observer.observe(container);
+
+    const handleVisibility = () => {
+      if (!document.hidden) {
+        startLoop();
+      } else if (animationRef.current) {
+        cancelAnimationFrame(animationRef.current);
+        animationRef.current = 0;
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    startLoop();
 
     return () => {
-      cancelAnimationFrame(animationRef.current);
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', handleVisibility);
+      if (animationRef.current) {
+        cancelAnimationFrame(animationRef.current);
+        animationRef.current = 0;
+      }
       window.removeEventListener('resize', handleResize);
       if (resizeTimeoutRef.current) {
         clearTimeout(resizeTimeoutRef.current);
@@ -316,6 +342,7 @@ export default function PixelSnow({
       if (container.contains(renderer.domElement)) {
         container.removeChild(renderer.domElement);
       }
+      scene.remove(mesh);
       renderer.dispose();
       geometry.dispose();
       material.dispose();
@@ -323,7 +350,7 @@ export default function PixelSnow({
       materialRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [handleResize]); // Only recreate scene when handleResize changes
+  }, [isMobile, handleResize]);
 
   // Update material uniforms when props change
   useEffect(() => {
@@ -357,8 +384,8 @@ export default function PixelSnow({
     colorVector
   ]);
 
-  // Skip rendering on mobile — WebGL not initialized above
-  if (isMobile) return null;
+  // Skip rendering on mobile or before hydration media-query check
+  if (isMobile !== false) return null;
 
   return <div ref={containerRef} className={`pixel-snow-container ${className}`} style={style} />;
 }
